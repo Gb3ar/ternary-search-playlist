@@ -1,59 +1,71 @@
-"""Empirical comparison of ternary vs. binary search.
+"""Measure the true runtime of ternary search and binary search.
 
-Counts how many list elements each algorithm inspects (worst case and
-average over every song in the list) and times both, for growing playlists.
-Run with:  python benchmark.py
+For each playlist size, 1,000 random song titles are searched (half are in
+the playlist, half are not). One round times both algorithms on the whole
+batch; 15 rounds are run in alternating order and the median is reported,
+as microseconds per search. Results are saved to runtime.csv.
+
+Run with:  python benchmark.py      (then: python plot_comparison.py)
 """
 
-import math
-import timeit
+import csv
+import gc
+import random
+import statistics
+import time
 
 from ternary_search import binary_search, ternary_search
 
-
-class CountingList(list):
-    """A list that counts element accesses (each access = one probe)."""
-    probes = 0
-
-    def __getitem__(self, i):
-        CountingList.probes += 1
-        return super().__getitem__(i)
+SIZES = [1_000, 10_000, 100_000, 250_000, 500_000, 750_000, 1_000_000]
+QUERIES = 1_000
+ROUNDS = 15
 
 
-def probe_stats(search, playlist):
-    counting = CountingList(playlist)
-    worst = total = 0
-    for song in playlist:
-        CountingList.probes = 0
-        search(counting, song)
-        worst = max(worst, CountingList.probes)
-        total += CountingList.probes
-    return worst, total / len(playlist)
+def time_batch(search, playlist, songs):
+    """Seconds taken to search for every song in `songs`."""
+    gc_was_on = gc.isenabled()
+    gc.disable()
+    try:
+        start = time.perf_counter()
+        for song in songs:
+            search(playlist, song)
+        end = time.perf_counter()
+    finally:
+        if gc_was_on:
+            gc.enable()
+    return end - start
+
+
+def measure(n, rng):
+    playlist = [f"song{i:07}" for i in range(n)]
+    songs = [rng.choice(playlist) if i % 2 == 0 else f"song{rng.randrange(n):07}~"
+             for i in range(QUERIES)]
+    times = {"binary": [], "ternary": []}
+    for r in range(ROUNDS):
+        order = [("binary", binary_search), ("ternary", ternary_search)]
+        if r % 2:
+            order.reverse()                    # alternate who goes first
+        for name, search in order:
+            times[name].append(time_batch(search, playlist, songs))
+    per_search = lambda ts: statistics.median(ts) / QUERIES * 1e6
+    return per_search(times["binary"]), per_search(times["ternary"])
 
 
 def main():
-    print(f"{'n':>9} | {'log2 n':>6} {'log3 n':>6} | "
-          f"{'binary worst/avg':>17} | {'ternary worst/avg':>18} | "
-          f"{'binary us':>9} {'ternary us':>10}")
-    print("-" * 92)
-    for exp in range(1, 7):
-        n = 10 ** exp
-        playlist = [f"song{i:07}" for i in range(n)]
-        bw, ba = probe_stats(binary_search, playlist)
-        tw, ta = probe_stats(ternary_search, playlist)
+    rng = random.Random(42)
+    rows = []
+    print(f"{'n':>10} | {'binary (us)':>11} | {'ternary (us)':>12} | {'ternary / binary':>16}")
+    print("-" * 60)
+    for n in SIZES:
+        b, t = measure(n, rng)
+        rows.append({"n": n, "binary_us": round(b, 3), "ternary_us": round(t, 3)})
+        print(f"{n:>10,} | {b:>11.2f} | {t:>12.2f} | {t / b:>16.2f}")
 
-        target = playlist[n // 7]
-        reps = 20000
-        bt = timeit.timeit(lambda: binary_search(playlist, target), number=reps) / reps * 1e6
-        tt = timeit.timeit(lambda: ternary_search(playlist, target), number=reps) / reps * 1e6
-
-        print(f"{n:>9} | {math.log2(n):6.1f} {math.log(n, 3):6.1f} | "
-              f"{bw:>7} / {ba:6.2f}  | {tw:>8} / {ta:6.2f}  | "
-              f"{bt:9.2f} {tt:10.2f}")
-
-    print("\nProbes = playlist elements inspected. Both columns grow logarithmically;")
-    print("ternary does fewer *iterations* (log3 n vs log2 n) but more comparisons per")
-    print("iteration, so it inspects more elements overall - yet both are O(log n).")
+    with open("runtime.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["n", "binary_us", "ternary_us"])
+        writer.writeheader()
+        writer.writerows(rows)
+    print("\nSaved runtime.csv")
 
 
 if __name__ == "__main__":

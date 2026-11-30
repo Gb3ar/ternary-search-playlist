@@ -11,7 +11,10 @@ instead of the two sublists used by binary search.
 | `ternary_search.py` | The algorithm (iterative + recursive), plus binary search as the baseline |
 | `main.py` | Demo on a sample 24-song playlist |
 | `test_ternary_search.py` | Unit tests |
-| `benchmark.py` | Compares ternary vs. binary search on playlists of 10 to 1,000,000 songs |
+| `count_steps.py` | Counts worst-case passes and comparisons and checks them against the formulas |
+| `benchmark.py` | Times ternary vs. binary search on playlists of 1,000 to 1,000,000 songs (writes `runtime.csv`) |
+| `plot_comparison.py` | Plots `runtime.csv` as `runtime_comparison.png` (needs matplotlib) |
+| `Unit2_Report.docx` | The written report |
 
 ## Running
 
@@ -19,10 +22,12 @@ instead of the two sublists used by binary search.
 python main.py                 # demo
 python main.py "Hey Jude"      # search for one song
 python -m unittest -v          # tests
-python benchmark.py            # ternary vs. binary comparison
+python count_steps.py          # step counts vs. formulas
+python benchmark.py            # ternary vs. binary timing
+python plot_comparison.py      # graph (pip install matplotlib)
 ```
 
-Requires Python 3.8+ and no third-party packages.
+Requires Python 3.8+. Only `plot_comparison.py` needs a third-party package (matplotlib).
 
 ## Part 1 – The Algorithm
 
@@ -111,14 +116,15 @@ binary search. So binary search usually does slightly **less** total work. The
 difference is only a constant factor, which Big-O ignores. Splitting into more
 pieces does not give a better asymptotic bound.
 
-Measured with `benchmark.py` (playlist elements inspected, worst case / average):
+Counted with `count_steps.py` (worst case over every song and every gap between songs):
 
-| n | binary | ternary |
-|---:|---:|---:|
-| 10 | 7 / 4.8 | 9 / 5.1 |
-| 1,000 | 19 / 17.0 | 25 / 19.5 |
-| 1,000,000 | 39 / 36.9 | 49 / 42.3 |
+| n | binary passes | ternary passes | binary comparisons | ternary comparisons |
+|---:|---:|---:|---:|---:|
+| 100 | 7 | 5 | 14 | 20 |
+| 1,000 | 10 | 7 | 20 | 28 |
+| 10,000 | 14 | 9 | 28 | 36 |
+| 100,000 | 17 | 11 | 34 | 44 |
 
-Both grow logarithmically. Going from 1,000 to 1,000,000 songs, a 1000× increase,
-adds only about 20 probes. Ternary search consistently does a little more work
-than binary search.
+Worst-case passes are exactly ⌈log₃(n+1)⌉ for ternary and ⌈log₂(n+1)⌉ for binary (checked for every n up to 2,000).
+In timing runs (`benchmark.py`), ternary search was 0–8% slower than binary search, and growing the playlist
+1,000-fold (1K → 1M songs) made either search only about 2.6× slower.
